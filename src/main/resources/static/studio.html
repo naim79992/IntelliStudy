@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Studio 2.0 — IntelliStudy</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <link rel="stylesheet" href="css/global.css">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        .studio-wrap { max-width: 1200px; margin: 0 auto; padding: calc(var(--nav-h) + 24px) 24px 40px; }
+        .studio-grid { display: grid; grid-template-columns: 300px 1fr; gap: 20px; align-items: start; }
+        @media (max-width: 900px) { .studio-grid { grid-template-columns: 1fr; } }
+        .s-card { background: var(--bg-card); border: 1.5px solid var(--border); border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow-sm); }
+        .s-title { font-family: var(--font-display); font-weight: 800; font-size: 1rem; color: var(--text-primary); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .s-input, .s-textarea { width: 100%; padding: 10px 14px; border-radius: var(--radius-md); border: 1.5px solid var(--border); background: var(--bg); color: var(--text-primary); font-family: var(--font-body); font-size: 0.92rem; }
+        .s-input:focus, .s-textarea:focus { outline: none; border-color: var(--orange); background: #fff; }
+        .ws-item { padding: 10px 12px; border-radius: var(--radius-md); cursor: pointer; border: 1.5px solid transparent; margin-top: 8px; font-weight: 600; transition: all 0.2s; background: var(--bg); }
+        .ws-item:hover { border-color: rgba(255,107,53,0.4); }
+        .ws-item.active { background: var(--bg-warm); border-color: var(--orange); color: var(--orange); }
+        .s-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+        .s-tab { padding: 9px 16px; border-radius: 100px; border: 1.5px solid var(--border); background: var(--bg-card); color: var(--text-secondary); font-weight: 700; font-size: 0.86rem; cursor: pointer; transition: all 0.2s; }
+        .s-tab.active { background: var(--grad-hero); color: #fff; border-color: transparent; box-shadow: 0 4px 12px rgba(255,107,53,0.28); }
+        .chat-box { display: flex; flex-direction: column; gap: 12px; max-height: 460px; overflow-y: auto; padding: 14px; background: var(--bg); border: 1.5px solid var(--border); border-radius: var(--radius-md); margin: 12px 0; }
+        .bubble { max-width: 85%; padding: 11px 15px; border-radius: 16px; line-height: 1.6; font-size: 0.93rem; }
+        .bubble.user { align-self: flex-end; background: var(--grad-hero); color: #fff; border-bottom-right-radius: 4px; }
+        .bubble.assistant { align-self: flex-start; background: #fff; border: 1.5px solid var(--border); color: var(--text-primary); border-bottom-left-radius: 4px; }
+        .bubble.assistant ul, .bubble.assistant ol { margin-left: 18px; margin-top: 4px; }
+        .bubble.assistant p { margin-bottom: 6px; }
+        .bubble.assistant p:last-child { margin-bottom: 0; }
+        .s-pill { display: inline-block; padding: 3px 10px; border-radius: 100px; font-size: 0.75rem; font-weight: 700; margin: 3px; }
+        .s-citation { background: rgba(124,58,237,0.1); border: 1px solid rgba(124,58,237,0.3); color: var(--purple); }
+        .s-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+        .s-error { background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.25); color: var(--red); padding: 10px 14px; border-radius: var(--radius-md); font-size: 0.88rem; margin-bottom: 12px; font-weight: 600; }
+        .s-output { white-space: pre-wrap; line-height: 1.65; background: var(--bg); padding: 14px; border-radius: var(--radius-md); border: 1.5px solid var(--border); margin-top: 12px; }
+        .nav-user { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 0.88rem; margin-left: auto; }
+        .nav-user img { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(255,107,53,0.35); object-fit: cover; }
+        .nav-logout { background: rgba(255,107,53,0.1); color: var(--orange); text-decoration: none; font-size: 0.78rem; font-weight: 700; padding: 5px 14px; border-radius: 100px; border: 1.5px solid rgba(255,107,53,0.25); }
+        .nav-logout:hover { background: var(--orange); color: #fff; }
+    </style>
+    <script>
+        (async () => {
+            try {
+                const res = await fetch('/api/auth/status');
+                const data = await res.json();
+                if (!data.authenticated) window.location.href = '/login.html';
+            } catch { window.location.href = '/login.html'; }
+        })();
+    </script>
+</head>
+<body>
+<nav class="navbar">
+    <div class="nav-inner">
+        <a href="index.html" class="nav-brand"><span class="brand-icon">🧠</span>IntelliStudy</a>
+        <ul class="nav-links" id="navLinks">
+            <li><a href="index.html" class="nav-link">Home</a></li>
+            <li><a href="studio.html" class="nav-link active">✨ Studio 2.0</a></li>
+            <li><a href="rag.html" class="nav-link">PDF Chat</a></li>
+            <li><a href="summarize.html" class="nav-link">Summarize</a></li>
+            <li><a href="translate.html" class="nav-link">Translate</a></li>
+            <li><a href="quiz.html" class="nav-link">Quiz</a></li>
+        </ul>
+        <div class="nav-user" id="navUser" style="display:none;">
+            <img id="navAvatar" src="" alt="avatar">
+            <span id="navName"></span>
+            <a href="#" class="nav-logout" onclick="doLogout(); return false;">Logout</a>
+        </div>
+        <button class="hamburger" onclick="toggleNav()"><i class="fas fa-bars"></i></button>
+    </div>
+</nav>
+
+<div id="app" class="studio-wrap">
+    <div class="studio-grid">
+        <aside style="display:flex;flex-direction:column;gap:16px;">
+            <div class="s-card">
+                <div class="s-title"><span>📚 Workspaces</span></div>
+                <div class="s-row">
+                    <input class="s-input" v-model="newWsName" placeholder="New workspace..." @keyup.enter="createWorkspace">
+                    <button class="btn btn-primary btn-sm" @click="createWorkspace">+</button>
+                </div>
+                <div v-for="ws in workspaces" :key="ws.id" class="ws-item" :class="{active: activeWs?.id === ws.id}" @click="selectWorkspace(ws)">
+                    {{ ws.name }}
+                </div>
+            </div>
+
+            <div class="s-card" v-if="activeWs">
+                <div class="s-title"><span>📄 Documents ({{ documents.length }})</span></div>
+                <input type="file" accept=".pdf,.txt,.md" @change="uploadPdf" class="s-input" style="padding:7px;">
+                <div v-for="doc in documents" :key="doc.id" style="margin-top:10px;font-size:0.84rem;display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <span style="overflow:hidden;text-overflow:ellipsis;font-weight:600;">{{ doc.fileName }} ({{ doc.pageCount }}p)</span>
+                    <span style="display:flex;align-items:center;gap:4px;">
+                        <span class="s-pill" :style="{background: doc.status === 'COMPLETED' ? 'rgba(16,185,129,0.15)' : doc.status === 'FAILED' ? 'rgba(239,68,68,0.15)' : 'rgba(245,158,11,0.15)', color: doc.status === 'COMPLETED' ? '#047857' : doc.status === 'FAILED' ? '#b91c1c' : '#b45309'}">{{ doc.status }}</span>
+                        <button class="btn btn-sm" style="background:var(--red);color:#fff;padding:3px 8px;" @click="deleteDoc(doc.id)" title="Delete">&times;</button>
+                    </span>
+                </div>
+            </div>
+        </aside>
+
+        <main v-if="activeWs">
+            <div class="s-tabs">
+                <button v-for="t in tabs" :key="t.id" class="s-tab" :class="{active: tab === t.id}" @click="switchTab(t.id)">{{ t.label }}</button>
+            </div>
+            <div class="s-error" v-if="errorMsg">{{ errorMsg }}</div>
+
+            <section class="s-card" v-if="tab === 'chat'">
+                <div class="s-title">
+                    <span>💬 Hybrid RAG Chatbot</span>
+                    <button class="btn btn-ghost btn-sm" v-if="chatMessages.length" @click="clearChat">Clear Chat</button>
+                </div>
+                <div class="chat-box" ref="chatBox">
+                    <div v-if="!chatMessages.length" style="color:var(--text-muted);font-size:0.9rem;">Ask anything about your workspace PDFs. Follow-up questions are remembered!</div>
+                    <div v-for="(m, idx) in chatMessages" :key="idx" class="bubble" :class="m.role">
+                        <div v-if="m.role === 'user'">{{ m.content }}</div>
+                        <div v-else>
+                            <div v-html="renderMd(m.content || '...')"></div>
+                            <div v-if="m.citations && m.citations.length" style="margin-top:8px;">
+                                <span v-for="c in m.citations" :key="c.chunkId" class="s-pill s-citation">{{ c.fileName }} · Page {{ c.pageNumber }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="s-row">
+                    <input class="s-input" v-model="question" placeholder="Ask a question or follow-up..." @keyup.enter="askStream">
+                    <button class="btn btn-primary" @click="askStream" :disabled="loading">{{ loading ? 'Thinking...' : 'Send' }}</button>
+                </div>
+            </section>
+
+            <section class="s-card" v-if="tab === 'feynman'">
+                <div class="s-title">
+                    <span>🧠 Feynman Socratic Tutor</span>
+                    <button class="btn btn-ghost btn-sm" v-if="feynmanMessages.length" @click="feynmanMessages = []">Reset</button>
+                </div>
+                <input class="s-input" v-model="feynmanConcept" placeholder="Concept (e.g. Virtual Memory)" style="margin-bottom:10px;">
+                <div class="chat-box" ref="feynmanBox" v-if="feynmanMessages.length">
+                    <div v-for="(m, idx) in feynmanMessages" :key="idx" class="bubble" :class="m.role">
+                        <div v-if="m.role === 'user'">{{ m.content }}</div>
+                        <div v-else>
+                            <strong>Accuracy: {{ m.score }}%</strong>
+                            <div v-html="renderMd(m.feedback)" style="margin-top:4px;"></div>
+                            <p v-if="m.followUp" style="margin-top:8px;color:var(--purple);font-weight:600;">Socratic Question: {{ m.followUp }}</p>
+                        </div>
+                    </div>
+                </div>
+                <textarea class="s-textarea" v-model="feynmanExplanation" rows="3" placeholder="Explain this concept or reply to the Socratic question..."></textarea>
+                <div class="s-row"><button class="btn btn-primary" @click="runFeynman" :disabled="loading">{{ loading ? 'Evaluating...' : 'Send Explanation' }}</button></div>
+            </section>
+
+            <section class="s-card" v-if="tab === 'heatgraph'">
+                <div class="s-title">
+                    <span>🔥 Live Concept-Mastery Heat-Graph</span>
+                    <button class="btn btn-ghost btn-sm" @click="loadHeatGraph">Refresh</button>
+                </div>
+                <div v-if="!heatNodes.length" style="color:var(--text-muted);font-size:0.9rem;">Upload &amp; index a PDF to see extracted concepts and mastery scores.</div>
+                <div>
+                    <span v-for="n in heatNodes" :key="n.id" class="s-pill" :style="{background: n.color, color: '#fff'}">
+                        {{ n.label }} ({{ Math.round(n.masteryScore * 100) }}% · {{ n.status }})
+                    </span>
+                </div>
+            </section>
+
+            <section class="s-card" v-if="tab === 'synthesis'">
+                <div class="s-title"><span>⚡ Cross-Document Synthesis &amp; Contradictions</span></div>
+                <button class="btn btn-primary" @click="runSynthesis" :disabled="loading">Analyze All Workspace PDFs</button>
+                <div class="s-output" v-if="synthesisResult" v-html="renderMd(synthesisResult)"></div>
+            </section>
+
+            <section class="s-card" v-if="tab === 'flashcards'">
+                <div class="s-title"><span>🃏 SM-2 Spaced Repetition ({{ dueCards.length }} Due)</span></div>
+                <div v-if="!dueCards.length" style="color:var(--text-muted);font-size:0.9rem;">No flashcards due right now!</div>
+                <div v-for="card in dueCards" :key="card.id" class="s-card" style="margin-top:10px;background:var(--bg);">
+                    <strong>{{ card.conceptLabel }}</strong>
+                    <p style="margin-top:6px;">Q: {{ card.front }}</p>
+                    <p style="margin-top:6px;color:#047857;font-weight:600;">A: {{ card.back }}</p>
+                    <div class="s-row">
+                        <button class="btn btn-sm" style="background:var(--red);color:#fff;" @click="reviewCard(card.id, 1)">Again</button>
+                        <button class="btn btn-sm" style="background:var(--yellow);color:#fff;" @click="reviewCard(card.id, 3)">Good</button>
+                        <button class="btn btn-sm" style="background:var(--green);color:#fff;" @click="reviewCard(card.id, 5)">Easy</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="s-card" v-if="tab === 'podcast'">
+                <div class="s-title"><span>🎙️ Micro-Podcast Script Generator</span></div>
+                <div class="s-row">
+                    <input class="s-input" v-model="podcastTopic" placeholder="Topic for 2-min dual-host briefing...">
+                    <button class="btn btn-primary" @click="runPodcast" :disabled="loading">Generate</button>
+                    <button v-if="podcastScript" class="btn btn-ghost" @click="toggleSpeech">{{ speaking ? 'Stop Audio' : 'Play Audio' }}</button>
+                </div>
+                <div class="s-output" v-if="podcastScript" v-html="renderMd(podcastScript)"></div>
+            </section>
+        </main>
+        <main v-else>
+            <div class="s-card">Create or select a workspace from the left sidebar to begin.</div>
+        </main>
+    </div>
+</div>
+<script src="/js/app.js"></script>
+<script src="/js/studio.js"></script>
+</body>
+</html>
