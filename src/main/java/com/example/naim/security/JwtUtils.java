@@ -2,6 +2,7 @@ package com.example.naim.security;
 
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,6 +22,16 @@ public class JwtUtils {
 
     @Value("${app.jwtExpirationMs:86400000}")
     private int jwtExpirationMs;
+
+    @PostConstruct
+    void validateSecret() {
+        if (jwtSecret == null || jwtSecret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("app.jwtSecret must be at least 32 bytes for HS256");
+        }
+        if (jwtSecret.startsWith("9a4f2c8d3b7a1e5f")) {
+            log.warn("Using default development JWT secret. Set APP_JWT_SECRET in production!");
+        }
+    }
 
     public String generateJwtToken(Authentication authentication) {
         UserPrincipal userPrincipal = (UserPrincipal) authentication.getPrincipal();

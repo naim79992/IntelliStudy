@@ -1,7 +1,7 @@
 package com.example.naim.service.impl;
 
-import com.google.genai.Client;
-import com.google.genai.types.GenerateContentResponse;
+import com.example.naim.ai.LlmGateway;
+import com.example.naim.common.JsonCleaner;
 import com.example.naim.service.interfaces.AiService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -9,13 +9,11 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class GeminiServiceImpl implements AiService {
-    private static final String MODEL = "gemini-2.5-flash";
-    private final Client client;
+    private final LlmGateway llmGateway;
 
     @Override
     public String generateResponse(String prompt) {
-        GenerateContentResponse response = client.models.generateContent(MODEL, prompt, null);
-        return response.text();
+        return llmGateway.generateText(prompt);
     }
 
     @Override
@@ -69,7 +67,7 @@ public class GeminiServiceImpl implements AiService {
             - Questions should be educational and accurate
             - Vary difficulty (easy, medium, hard)
             """.formatted(topic, context);
-        return extractJsonArray(generateResponse(prompt));
+        return JsonCleaner.extractJsonArray(generateResponse(prompt));
     }
 
     @Override
@@ -92,7 +90,7 @@ public class GeminiServiceImpl implements AiService {
             TEXT:
             %s
             """.formatted(text);
-        return extractJsonArray(generateResponse(prompt));
+        return JsonCleaner.extractJsonArray(generateResponse(prompt));
     }
 
     @Override
@@ -155,15 +153,5 @@ public class GeminiServiceImpl implements AiService {
             %s
             """.formatted(pdfText);
         return generateResponse(prompt);
-    }
-
-    private String extractJsonArray(String raw) {
-        raw = raw.replaceAll("```json\\s*", "").replaceAll("```\\s*", "").strip();
-        int start = raw.indexOf('[');
-        int end = raw.lastIndexOf(']');
-        if (start != -1 && end != -1 && end > start) {
-            return raw.substring(start, end + 1);
-        }
-        return "[]";
     }
 }

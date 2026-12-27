@@ -1,19 +1,22 @@
 package com.example.naim.controller;
 
+import com.example.naim.common.RateLimited;
 import com.example.naim.dto.ApiResponse;
-import com.example.naim.dto.MessageDto;
+import com.example.naim.dto.AskRequest;
+import com.example.naim.enums.FeatureEnum;
+import com.example.naim.security.SecurityUtils;
+import com.example.naim.security.UserPrincipal;
 import com.example.naim.service.interfaces.IRagService;
 import com.example.naim.service.interfaces.IRedisCacheService;
-import com.example.naim.enums.FeatureEnum;
-import com.example.naim.model.User;
-import com.example.naim.service.interfaces.ConversationInterface;
-import com.example.naim.security.UserPrincipal;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
@@ -24,78 +27,67 @@ public class RagController {
 
     private final IRagService ragService;
     private final IRedisCacheService redisCache;
-    private final ConversationInterface conversationService;
 
     @PostMapping("/upload")
+    @RateLimited(feature = FeatureEnum.RAG)
     public ResponseEntity<ApiResponse<String>> uploadPdf(
             @RequestParam("file") MultipartFile file,
-            @AuthenticationPrincipal UserPrincipal principal) {
-        String sessionId = (principal != null) ? principal.getUser().getId().toString() : "guest"; 
-        try {
-            if (file.isEmpty()) {
-                return ResponseEntity.badRequest().body(ApiResponse.<String>builder().success(false).message("File is empty").build());
-            }
-            if (!file.getOriginalFilename().toLowerCase().endsWith(".pdf")) {
-                return ResponseEntity.badRequest().body(ApiResponse.<String>builder().success(false).message("Only PDF files are allowed").build());
-            }
-
-            String msg = ragService.extractAndStore(file, sessionId);
-            return ResponseEntity.ok(ApiResponse.<String>builder().success(true).data(msg).build());
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().body(ApiResponse.<String>builder().success(false).message("Upload failed: " + e.getMessage()).build());
+            HttpSession session,
+            @AuthenticationPrincipal UserPrincipal principal) throws IOException {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("File is empty");
         }
+        String originalName = file.getOriginalFilename();
+        if (originalName == null || !originalName.toLowerCase().endsWith(".pdf")) {
+            throw new IllegalArgumentException("Only PDF files are allowed");
+        }
+
+        String scopeKey = SecurityUtils.resolveScopeKey(principal, session);
+        String msg = ragService.extractAndStore(file, scopeKey);
+        return ResponseEntity.ok(ApiResponse.ok(msg));
     }
 
     @PostMapping("/ask")
+    @RateLimited(feature = FeatureEnum.RAG)
     public ResponseEntity<ApiResponse<String>> askQuestion(
-            @RequestBody Map<String, String> request,
+            @Valid @RequestBody AskRequest request,
+            HttpSession session,
             @AuthenticationPrincipal UserPrincipal principal) {
-        String sessionId = (principal != null) ? principal.getUser().getId().toString() : request.getOrDefault("sessionId", "guest");
-        try {
-            String question = request.get("question");
-            if (question == null || question.isBlank()) {
-                return ResponseEntity.badRequest().body(ApiResponse.<String>builder().success(false).message("Question cannot be empty").build());
-            }
-
-            if (!ragService.hasDocument(sessionId)) {
-                return ResponseEntity.badRequest().body(ApiResponse.<String>builder().success(false).message("Please upload a PDF first").build());
-            }
-
-            String context = ragService.getRelevantContext(sessionId, question);
-            return ResponseEntity.ok(ApiResponse.<String>builder().success(true).data(context).build());
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().body(ApiResponse.<String>builder().success(false).message("Error: " + e.getMessage()).build());
+        String scopeKey = SecurityUtils.resolveScopeKey(principal, session);
+        if (!ragService.hasDocument(scopeKey)) {
+            throw new IllegalArgumentException("Please upload a PDF first");
         }
+        String context = ragService.getRelevantContext(scopeKey, request.question());
+        return ResponseEntity.ok(ApiResponse.ok(context));
     }
 
     @GetMapping("/status")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> getStatus(@AuthenticationPrincipal UserPrincipal principal) {
-        String sessionId = (principal != null) ? principal.getUser().getId().toString() : "guest"; 
-        boolean loaded = ragService.hasDocument(sessionId);
-        String name = loaded ? ragService.getDocumentName(sessionId) : null;
-        return ResponseEntity.ok(ApiResponse.<Map<String, Object>>builder()
-            .success(true)
-            .data(Map.of("hasDocument", loaded, "documentName", name != null ? name : "None"))
-            .build());
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getStatus(
+            HttpSession session,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        String scopeKey = SecurityUtils.resolveScopeKey(principal, session);
+        boolean loaded = ragService.hasDocument(scopeKey);
+        String name = loaded ? ragService.getDocumentName(scopeKey) : null;
+        return ResponseEntity.ok(ApiResponse.ok(Map.of(
+            "hasDocument", loaded,
+            "documentName", name != null ? name : "None"
+        )));
     }
 
     @DeleteMapping("/clear")
-    public ResponseEntity<ApiResponse<String>> clear(@AuthenticationPrincipal UserPrincipal principal) {
-        String sessionId = (principal != null) ? principal.getUser().getId().toString() : "guest";
-        ragService.clearSession(sessionId);
-        return ResponseEntity.ok(ApiResponse.<String>builder().success(true).data("Session cleared").build());
+    public ResponseEntity<ApiResponse<String>> clear(
+            HttpSession session,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        ragService.clearSession(SecurityUtils.resolveScopeKey(principal, session));
+        return ResponseEntity.ok(ApiResponse.ok("Session cleared"));
     }
 
     @GetMapping("/history")
     public ResponseEntity<ApiResponse<List<Map<String, String>>>> getHistory(
             @RequestParam(defaultValue = "ask") String feature,
+            HttpSession session,
             @AuthenticationPrincipal UserPrincipal principal) {
-        User user = (principal != null) ? principal.getUser() : null;
-        String sessionId = (principal != null) ? principal.getUser().getId().toString() : "guest"; 
-        
-        return ResponseEntity.ok(ApiResponse.<List<Map<String, String>>>builder()
-            .success(true)
-            .data(redisCache.getConversation(user != null ? user.getId().toString() : sessionId, feature))
-            .build());
+        String scopeKey = SecurityUtils.resolveScopeKey(principal, session);
+        return ResponseEntity.ok(ApiResponse.ok(redisCache.getConversation(scopeKey, feature)));
     }
 }

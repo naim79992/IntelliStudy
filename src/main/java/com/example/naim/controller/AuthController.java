@@ -14,12 +14,12 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import com.example.naim.service.EmailService;
 import jakarta.servlet.http.Cookie;
@@ -48,16 +48,16 @@ public class AuthController {
     private final SecurityContextRepository securityContextRepository = new HttpSessionSecurityContextRepository();
 
     @PostMapping("/signup")
-    public ResponseEntity<?> registerUser(@RequestBody SignupRequest signupRequest) {
-        if (userRepository.findByEmail(signupRequest.getEmail()).isPresent()) {
+    public ResponseEntity<?> registerUser(@Valid @RequestBody SignupRequest signupRequest) {
+        if (userRepository.findByEmail(signupRequest.email()).isPresent()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Email is already taken!"));
         }
 
         String token = UUID.randomUUID().toString();
         User user = User.builder()
-                .email(signupRequest.getEmail())
-                .password(passwordEncoder.encode(signupRequest.getPassword()))
-                .fullName(signupRequest.getFullName())
+                .email(signupRequest.email())
+                .password(passwordEncoder.encode(signupRequest.password()))
+                .fullName(signupRequest.fullName())
                 .provider("LOCAL")
                 .enabled(false)
                 .verificationToken(token)
@@ -94,17 +94,17 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> authenticateUser(@RequestBody LoginRequest loginRequest, 
+    public ResponseEntity<?> authenticateUser(@Valid @RequestBody LoginRequest loginRequest, 
                                             HttpServletRequest request, 
                                             HttpServletResponse response) {
         
-        Optional<User> userOptional = userRepository.findByEmail(loginRequest.getEmail());
+        Optional<User> userOptional = userRepository.findByEmail(loginRequest.email());
         if (userOptional.isPresent() && !userOptional.get().isEnabled()) {
             return ResponseEntity.status(403).body(Map.of("message", "Email not verified. Please check your inbox."));
         }
 
         Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(loginRequest.getEmail(), loginRequest.getPassword()));
+                new UsernamePasswordAuthenticationToken(loginRequest.email(), loginRequest.password()));
 
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
@@ -114,19 +114,12 @@ public class AuthController {
         String jwt = jwtUtils.generateJwtToken(authentication);
         UserPrincipal userPrincipal = (UserPrincipal) authentication.getPrincipal();
 
-        RefreshToken refreshToken = refreshTokenService.createRefreshToken(userPrincipal.getUser().getId());
-
-        // Add cookie for browser-based navigation
-        Cookie cookie = new Cookie("JWT-TOKEN", jwt);
-        cookie.setHttpOnly(true);
-        cookie.setSecure(false); // Set to true in production with HTTPS
-        cookie.setPath("/");
-        cookie.setMaxAge(24 * 60 * 60); // 24 hours
-        response.addCookie(cookie);
+        RefreshTokenService.IssuedToken issuedRefresh = refreshTokenService.createRefreshToken(userPrincipal.getUser().getId());
+        addJwtCookie(response, jwt, 24 * 60 * 60);
 
         return ResponseEntity.ok(Map.of(
                 "token", jwt,
-                "refreshToken", refreshToken.getToken(),
+                "refreshToken", issuedRefresh.rawToken(),
                 "email", userPrincipal.getUsername(),
                 "fullName", userPrincipal.getUser().getFullName(),
                 "picture", userPrincipal.getUser().getPictureUrl() != null ? userPrincipal.getUser().getPictureUrl() : ""
@@ -154,20 +147,16 @@ public class AuthController {
     }
 
     @PostMapping("/refresh-token")
-    public ResponseEntity<?> refreshToken(@RequestBody Map<String, String> request) {
+    public ResponseEntity<?> refreshToken(@RequestBody Map<String, String> request, HttpServletResponse response) {
         String requestRefreshToken = request.get("refreshToken");
+        RefreshTokenService.IssuedToken rotated = refreshTokenService.rotateRefreshToken(requestRefreshToken);
+        String newJwt = jwtUtils.generateTokenFromUsername(rotated.entity().getUser().getEmail());
+        addJwtCookie(response, newJwt, 24 * 60 * 60);
 
-        return refreshTokenService.findByToken(requestRefreshToken)
-                .map(refreshTokenService::verifyExpiration)
-                .map(RefreshToken::getUser)
-                .map(user -> {
-                    String token = jwtUtils.generateTokenFromUsername(user.getEmail());
-                    return ResponseEntity.ok(Map.of(
-                            "token", token,
-                            "refreshToken", requestRefreshToken
-                    ));
-                })
-                .orElseThrow(() -> new RuntimeException("Refresh token is not in database!"));
+        return ResponseEntity.ok(Map.of(
+                "token", newJwt,
+                "refreshToken", rotated.rawToken()
+        ));
     }
 
     @PostMapping("/logout")
@@ -181,13 +170,18 @@ public class AuthController {
         }
 
         // Clear JWT Cookie
-        Cookie cookie = new Cookie("JWT-TOKEN", null);
-        cookie.setPath("/");
-        cookie.setHttpOnly(true);
-        cookie.setMaxAge(0);
-        response.addCookie(cookie);
+        addJwtCookie(response, null, 0);
 
         return ResponseEntity.ok(Map.of("message", "Logged out successfully"));
+    }
+
+    private void addJwtCookie(HttpServletResponse response, String jwt, int maxAgeSeconds) {
+        Cookie cookie = new Cookie("JWT-TOKEN", jwt);
+        cookie.setHttpOnly(true);
+        cookie.setSecure(false); // Configure via property when served over HTTPS
+        cookie.setPath("/");
+        cookie.setMaxAge(maxAgeSeconds);
+        response.addCookie(cookie);
     }
 
 }

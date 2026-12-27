@@ -1,9 +1,8 @@
 package com.example.naim.cef.agent;
 
+import com.example.naim.ai.LlmGateway;
 import com.example.naim.service.interfaces.IRagService;
 import com.example.naim.service.interfaces.AiService;
-import com.google.genai.Client;
-import com.google.genai.types.GenerateContentResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -14,19 +13,19 @@ import java.util.List;
 public class McpAgentLayer {
     private static final Logger log = LoggerFactory.getLogger(McpAgentLayer.class);
 
-    private final Client     geminiClient;
-    private final AiService  aiService;
+    private final LlmGateway  llmGateway;
+    private final AiService   aiService;
     private final IRagService ragService;
 
     private static final List<ToolDefinition> TOOLS = List.of(
-        new ToolDefinition("RAG_ASK", "Answer questions based on the uploaded document context", "ragService.getRelevantContext"),
-        new ToolDefinition("SUMMARIZE", "Summarize the entire uploaded document", "aiService.summarizePdf"),
-        new ToolDefinition("QUIZ", "Generate a multiple-choice quiz from the document", "aiService.generateQuizFromText"),
-        new ToolDefinition("TRANSLATE", "Translate text to Bangla", "aiService.translateToBangla")
+        new ToolDefinition("RAG_ASK", "Answer questions based on the uploaded document context"),
+        new ToolDefinition("SUMMARIZE", "Summarize the entire uploaded document"),
+        new ToolDefinition("QUIZ", "Generate a multiple-choice quiz from the document"),
+        new ToolDefinition("TRANSLATE", "Translate text to Bangla")
     );
 
-    public McpAgentLayer(Client geminiClient, AiService aiService, IRagService ragService) {
-        this.geminiClient = geminiClient;
+    public McpAgentLayer(LlmGateway llmGateway, AiService aiService, IRagService ragService) {
+        this.llmGateway = llmGateway;
         this.aiService = aiService;
         this.ragService = ragService;
     }
@@ -35,10 +34,9 @@ public class McpAgentLayer {
         String toolSelectPrompt = buildToolSelectPrompt(intent);
         String selectedTool = "RAG_ASK";
         try {
-            GenerateContentResponse response = geminiClient.models.generateContent("gemini-2.5-flash", toolSelectPrompt, null);
-            selectedTool = response.text().strip().toUpperCase();
+            selectedTool = llmGateway.generateText(toolSelectPrompt).strip().toUpperCase();
         } catch (Exception e) {
-            log.warn("Gemini intent classification failed. Using default. Error: {}", e.getMessage());
+            log.warn("Intent classification failed. Using default. Error: {}", e.getMessage());
         }
 
         boolean hasDoc = ragService.hasDocument(sessionId);

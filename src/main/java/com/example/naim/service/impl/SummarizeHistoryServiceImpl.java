@@ -8,10 +8,8 @@ import com.example.naim.service.interfaces.ISummarizeHistoryService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
-import java.util.List;
 
 @Slf4j
 @Service
@@ -19,24 +17,21 @@ public class SummarizeHistoryServiceImpl extends AbstractHistoryService<Summariz
     private static final String PREFIX = "summarize";
     private static final Duration TTL = Duration.ofHours(1);
 
-    private final SummarizeHistoryRepository summarizeRepo;
-
     public SummarizeHistoryServiceImpl(SummarizeHistoryRepository repo, RedisTemplate<String, Object> redis) {
         super(repo, redis, PREFIX, TTL);
-        this.summarizeRepo = repo;
     }
 
     @Override
     public SummarizeHistory saveEntity(User user, String sessionId, Object... params) {
-        String summary = (String) params[0]; 
+        String summary = (String) params[0];
         SummarizeHistory entity = SummarizeHistory.builder()
             .user(user)
             .sessionId(sessionId)
-            .inputText("PDF Document Summary") 
+            .inputText("PDF Document Summary")
             .summary(summary)
             .build();
         try {
-            entity = summarizeRepo.save(entity);
+            entity = repo.save(entity);
         } catch (Exception e) {
             log.warn("MySQL saveSummarize failed: {}", e.getMessage());
         }
@@ -47,33 +42,5 @@ public class SummarizeHistoryServiceImpl extends AbstractHistoryService<Summariz
     @Override
     public SummarizeHistory saveHistory(User user, String sessionId, String summary) {
         return saveEntity(user, sessionId, summary);
-    }
-
-    @Override
-    public List<SummarizeHistory> getHistory(User user, String sessionId) {
-        try {
-            if (user != null) return summarizeRepo.findByUserOrderByCreatedAtDesc(user);
-            return summarizeRepo.findBySessionIdOrderByCreatedAtDesc(sessionId);
-        } catch (Exception e) {
-            log.warn("getHistory failed: {}", e.getMessage());
-            return List.of();
-        }
-    }
-
-    @Override
-    public long getCount(User user, String sessionId) {
-        try {
-            if (user != null) return summarizeRepo.countByUser(user);
-            return summarizeRepo.countBySessionId(sessionId);
-        } catch (Exception e) { return 0; }
-    }
-
-    @Override
-    @Transactional
-    protected void deleteByUserOrSession(User user, String sessionId) {
-        try { 
-            if (user != null) summarizeRepo.deleteByUser(user);
-            else summarizeRepo.deleteBySessionId(sessionId); 
-        } catch (Exception e) {}
     }
 }

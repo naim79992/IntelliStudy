@@ -4,16 +4,13 @@ import com.example.naim.model.QuizHistory;
 import com.example.naim.model.User;
 import com.example.naim.repository.QuizHistoryRepository;
 import com.example.naim.service.AbstractHistoryService;
+import com.example.naim.service.interfaces.IQuizHistoryService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
-import java.util.List;
-import java.util.Optional;
-
-import com.example.naim.service.interfaces.IQuizHistoryService;
 
 @Slf4j
 @Service
@@ -22,11 +19,8 @@ public class QuizHistoryServiceImpl extends AbstractHistoryService<QuizHistory, 
     private static final Duration TTL = Duration.ofHours(1);
     private static final Duration SCORE_TTL = Duration.ofHours(24);
 
-    private final QuizHistoryRepository quizRepo;
-
     public QuizHistoryServiceImpl(QuizHistoryRepository repo, RedisTemplate<String, Object> redis) {
         super(repo, redis, PREFIX, TTL);
-        this.quizRepo = repo;
     }
 
     @Override
@@ -44,7 +38,7 @@ public class QuizHistoryServiceImpl extends AbstractHistoryService<QuizHistory, 
             .totalQuestions(totalQuestions)
             .build();
         try {
-            entity = (QuizHistory) repo.save(entity);
+            entity = repo.save(entity);
         } catch (Exception e) {
             log.warn("MySQL saveQuiz failed: {}", e.getMessage());
         }
@@ -61,9 +55,9 @@ public class QuizHistoryServiceImpl extends AbstractHistoryService<QuizHistory, 
     @Transactional
     public void saveScore(Long quizId, User user, String sessionId, int score) {
         try {
-            quizRepo.findById(quizId).ifPresent(q -> {
+            repo.findById(quizId).ifPresent(q -> {
                 q.setScore(score);
-                quizRepo.save(q);
+                repo.save(q);
             });
         } catch (Exception e) {
             log.warn("saveScore MySQL: {}", e.getMessage());
@@ -73,39 +67,6 @@ public class QuizHistoryServiceImpl extends AbstractHistoryService<QuizHistory, 
             redis.opsForValue().set(PREFIX + ":" + cacheKey + ":score:" + quizId, String.valueOf(score), SCORE_TTL);
         } catch (Exception e) {
             log.warn("Redis saveScore: {}", e.getMessage());
-        }
-    }
-
-    @Override
-    public List<QuizHistory> getHistory(User user, String sessionId) {
-        try {
-            if (user != null) return quizRepo.findByUserOrderByCreatedAtDesc(user);
-            return quizRepo.findBySessionIdOrderByCreatedAtDesc(sessionId);
-        } catch (Exception e) {
-            log.warn("getHistory failed: {}", e.getMessage());
-            return List.of();
-        }
-    }
-
-    @Override
-    public long getCount(User user, String sessionId) {
-        try {
-            if (user != null) return quizRepo.countByUser(user);
-            return quizRepo.countBySessionId(sessionId);
-        } catch (Exception e) {
-            log.warn("getCount failed: {}", e.getMessage());
-            return 0;
-        }
-    }
-
-    @Override
-    @Transactional
-    protected void deleteByUserOrSession(User user, String sessionId) {
-        try {
-            if (user != null) quizRepo.deleteByUser(user);
-            else quizRepo.deleteBySessionId(sessionId);
-        } catch (Exception e) {
-            log.warn("deleteBySessionId failed: {}", e.getMessage());
         }
     }
 }

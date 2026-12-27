@@ -1,22 +1,19 @@
 package com.example.naim.controller;
 
-import com.example.naim.dto.ApiResponse;
-import com.example.naim.service.interfaces.IRagService;
-import com.example.naim.service.interfaces.IRedisCacheService;
-import com.example.naim.service.interfaces.AiService;
-import com.example.naim.model.User;
+import com.example.naim.common.RateLimited;
+import com.example.naim.dto.*;
 import com.example.naim.enums.FeatureEnum;
-import com.example.naim.service.interfaces.IQuizHistoryService;
-import com.example.naim.service.interfaces.ISummarizeHistoryService;
-import com.example.naim.service.interfaces.ITranslateHistoryService;
-import com.example.naim.service.interfaces.ConversationInterface;
+import com.example.naim.model.User;
+import com.example.naim.security.SecurityUtils;
 import com.example.naim.security.UserPrincipal;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.example.naim.service.interfaces.*;
+import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.HashMap;
 import java.util.Map;
 
 @RestController
@@ -24,108 +21,115 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class GeminiController {
 
-    private final AiService                  aiService;
-    private final IRagService                ragService;
-    private final IRedisCacheService         redisCache;
-    private final IQuizHistoryService        quizHistory;
-    private final ISummarizeHistoryService   summarizeHistory;
-    private final ITranslateHistoryService   translateHistory;
-    private final ConversationInterface      conversationService;
+    private final AiService                aiService;
+    private final IRagService              ragService;
+    private final IQuizHistoryService      quizHistory;
+    private final ISummarizeHistoryService summarizeHistory;
+    private final ITranslateHistoryService translateHistory;
+    private final ConversationInterface    conversationService;
 
     @PostMapping("/ask")
+    @RateLimited(feature = FeatureEnum.ASK)
     public ResponseEntity<ApiResponse<String>> ask(
-            @RequestBody Map<String, String> request,
+            @Valid @RequestBody AskRequest request,
+            HttpSession session,
             @AuthenticationPrincipal UserPrincipal principal) {
         User user = (principal != null) ? principal.getUser() : null;
-        String sessionId = (principal != null) ? principal.getUser().getId().toString() : request.getOrDefault("sessionId", "guest");
-        
-        String q = request.get("question");
-        if (q == null || q.isBlank()) return ResponseEntity.badRequest().body(ApiResponse.<String>builder().success(false).message("No question").build());
-        
-        String context = ragService.getRelevantContext(sessionId, q);
-        String history = conversationService.buildHistoryBlock(user, sessionId, FeatureEnum.ASK);
-        
-        String ans;
-        if (context == null || context.isBlank()) {
-            ans = aiService.generateResponseWithHistory(history, q);
-        } else {
-            ans = aiService.askWithContextAndHistory(context, history, q);
-        }
+        String scopeKey = SecurityUtils.resolveScopeKey(principal, session);
 
-        conversationService.saveMessage(user, sessionId, FeatureEnum.ASK, "user", q);
-        conversationService.saveMessage(user, sessionId, FeatureEnum.ASK, "assistant", ans);
-        
-        return ResponseEntity.ok(ApiResponse.<String>builder().success(true).data(ans).build());
+        String context = ragService.getRelevantContext(scopeKey, request.question());
+        String history = conversationService.buildHistoryBlock(user, scopeKey, FeatureEnum.ASK);
+
+        String ans = (context == null || context.isBlank())
+            ? aiService.generateResponseWithHistory(history, request.question())
+            : aiService.askWithContextAndHistory(context, history, request.question());
+
+        conversationService.saveMessage(user, scopeKey, FeatureEnum.ASK, "user", request.question());
+        conversationService.saveMessage(user, scopeKey, FeatureEnum.ASK, "assistant", ans);
+
+        return ResponseEntity.ok(ApiResponse.ok(ans));
     }
 
     @PostMapping("/summarize")
+    @RateLimited(feature = FeatureEnum.SUMMARIZE)
     public ResponseEntity<ApiResponse<String>> summarize(
-            @RequestBody Map<String, String> request,
+            @Valid @RequestBody(required = false) SummarizeRequest request,
+            HttpSession session,
             @AuthenticationPrincipal UserPrincipal principal) {
         User user = (principal != null) ? principal.getUser() : null;
-        String sessionId = (principal != null) ? principal.getUser().getId().toString() : request.getOrDefault("sessionId", "guest");
-        String text = request.get("text");
-        String finalContent = (text != null && !text.isBlank()) ? text : ragService.getFullText(sessionId);
-        
-        if (finalContent.isBlank()) return ResponseEntity.badRequest().body(ApiResponse.<String>builder().success(false).message("No content").build());
-        
-        String res = aiService.summarizePdf(finalContent);
-        summarizeHistory.saveHistory(user, sessionId, res);
-        return ResponseEntity.ok(ApiResponse.<String>builder().success(true).data(res).build());
+        String scopeKey = SecurityUtils.resolveScopeKey(principal, session);
+
+        String text = (request != null) ? request.text() : null;
+        String content = (text != null && !text.isBlank()) ? text : ragService.getFullText(scopeKey);
+        if (content == null || content.isBlank()) {
+            throw new IllegalArgumentException("No content provided or uploaded to summarize");
+        }
+
+        String res = aiService.summarizePdf(content);
+        summarizeHistory.saveHistory(user, scopeKey, res);
+        return ResponseEntity.ok(ApiResponse.ok(res));
     }
 
     @PostMapping("/quiz")
+    @RateLimited(feature = FeatureEnum.QUIZ)
     public ResponseEntity<ApiResponse<String>> quiz(
-            @RequestBody Map<String, String> request,
+            @Valid @RequestBody(required = false) QuizRequest request,
+            HttpSession session,
             @AuthenticationPrincipal UserPrincipal principal) {
         User user = (principal != null) ? principal.getUser() : null;
-        String sessionId = (principal != null) ? principal.getUser().getId().toString() : request.getOrDefault("sessionId", "guest");
-        String topic = request.get("topic");
-        String textFromReq = request.get("text");
+        String scopeKey = SecurityUtils.resolveScopeKey(principal, session);
+
+        String topic = (request != null) ? request.topic() : null;
+        String textFromReq = (request != null) ? request.text() : null;
         String res;
 
         if (topic != null && !topic.isBlank()) {
-            String history = conversationService.buildHistoryBlock(user, sessionId, FeatureEnum.QUIZ);
+            String history = conversationService.buildHistoryBlock(user, scopeKey, FeatureEnum.QUIZ);
             res = aiService.generateQuizJsonWithHistory(history, topic);
-            conversationService.saveMessage(user, sessionId, FeatureEnum.QUIZ, "user", "Quiz about: " + topic);
+            conversationService.saveMessage(user, scopeKey, FeatureEnum.QUIZ, "user", "Quiz about: " + topic);
         } else if (textFromReq != null && !textFromReq.isBlank()) {
             res = aiService.generateQuizFromText(textFromReq);
         } else {
-            String pdf = ragService.getFullText(sessionId);
+            String pdf = ragService.getFullText(scopeKey);
             if (pdf == null || pdf.isBlank()) {
-                return ResponseEntity.badRequest().body(ApiResponse.<String>builder().success(false).message("No source provided for quiz").build());
+                throw new IllegalArgumentException("No source provided for quiz");
             }
             res = aiService.generateQuizFromText(pdf);
         }
 
-        quizHistory.saveHistory(user, sessionId, res);
-        return ResponseEntity.ok(ApiResponse.<String>builder().success(true).data(res).build());
+        quizHistory.saveHistory(user, scopeKey, res);
+        return ResponseEntity.ok(ApiResponse.ok(res));
     }
 
     @PostMapping("/translate")
+    @RateLimited(feature = FeatureEnum.TRANSLATE)
     public ResponseEntity<ApiResponse<String>> translate(
-            @RequestBody Map<String, String> request,
+            @Valid @RequestBody(required = false) TranslateRequest request,
+            HttpSession session,
             @AuthenticationPrincipal UserPrincipal principal) {
         User user = (principal != null) ? principal.getUser() : null;
-        String sessionId = (principal != null) ? principal.getUser().getId().toString() : request.getOrDefault("sessionId", "guest");
-        String text = request.get("text");
-        String target = (text != null && !text.isBlank()) ? text : ragService.getFullText(sessionId);
-        if (target.isBlank()) return ResponseEntity.badRequest().body(ApiResponse.<String>builder().success(false).message("No content").build());
-        
+        String scopeKey = SecurityUtils.resolveScopeKey(principal, session);
+
+        String text = (request != null) ? request.text() : null;
+        String target = (text != null && !text.isBlank()) ? text : ragService.getFullText(scopeKey);
+        if (target == null || target.isBlank()) {
+            throw new IllegalArgumentException("No content provided or uploaded to translate");
+        }
+
         String res = aiService.translateToBangla(target);
-        translateHistory.saveHistory(user, sessionId, res);
-        return ResponseEntity.ok(ApiResponse.<String>builder().success(true).data(res).build());
+        translateHistory.saveHistory(user, scopeKey, res);
+        return ResponseEntity.ok(ApiResponse.ok(res));
     }
 
     @GetMapping("/usage")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getUsage(
             @RequestParam String feature,
+            HttpSession session,
             @AuthenticationPrincipal UserPrincipal principal) {
         User user = (principal != null) ? principal.getUser() : null;
-        String sessionId = (principal != null) ? principal.getUser().getId().toString() : "guest"; 
-        
-        Map<String, Object> data = new HashMap<>();
-        data.put("remaining", conversationService.getRemainingRequests(user, sessionId, FeatureEnum.fromValue(feature)));
-        return ResponseEntity.ok(ApiResponse.<Map<String, Object>>builder().success(true).data(data).build());
+        String scopeKey = SecurityUtils.resolveScopeKey(principal, session);
+
+        int remaining = conversationService.getRemainingRequests(user, scopeKey, FeatureEnum.fromValue(feature));
+        return ResponseEntity.ok(ApiResponse.ok(Map.of("remaining", remaining)));
     }
 }

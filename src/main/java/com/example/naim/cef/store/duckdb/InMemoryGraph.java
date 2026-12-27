@@ -42,14 +42,29 @@ public class InMemoryGraph {
 
     public Set<String> findRelated(String docId, Collection<String> seedTerms, int depth) {
         Graph<String, DefaultWeightedEdge> graph = graphs.get(docId);
-        if (graph == null) return Collections.emptySet();
+        if (graph == null) {
+            refresh(docId);
+            graph = graphs.get(docId);
+        }
+        if (graph == null || graph.vertexSet().isEmpty()) return Collections.emptySet();
 
-        Set<String> result = new LinkedHashSet<>();
+        Set<String> matchedVertices = new LinkedHashSet<>();
         for (String term : seedTerms) {
             String lc = term.toLowerCase();
-            if (!graph.containsVertex(lc)) continue;
+            if (graph.containsVertex(lc)) {
+                matchedVertices.add(lc);
+            } else {
+                for (String vertex : graph.vertexSet()) {
+                    if (vertex.contains(lc) || lc.contains(vertex)) {
+                        matchedVertices.add(vertex);
+                    }
+                }
+            }
+        }
 
-            BreadthFirstIterator<String, DefaultWeightedEdge> bfs = new BreadthFirstIterator<>(graph, lc);
+        Set<String> result = new LinkedHashSet<>();
+        for (String startVertex : matchedVertices) {
+            BreadthFirstIterator<String, DefaultWeightedEdge> bfs = new BreadthFirstIterator<>(graph, startVertex);
             while (bfs.hasNext()) {
                 String v = bfs.next();
                 if (bfs.getDepth(v) > depth) break;

@@ -10,6 +10,26 @@ function doLogout() {
         .catch(() => window.location.href = '/login.html');
 }
 
+function initNavUser() {
+    const navUser = document.getElementById('navUser');
+    if (!navUser) return;
+    fetch('/api/auth/me', { credentials: 'include' })
+        .then(r => r.json())
+        .then(user => {
+            if (user.authenticated) {
+                const avatar = document.getElementById('navAvatar');
+                const nameEl = document.getElementById('navName');
+                if (avatar && user.picture) avatar.src = user.picture;
+                else if (avatar) avatar.style.display = 'none';
+                if (nameEl && user.name) nameEl.textContent = user.name.split(' ')[0];
+                navUser.style.display = 'flex';
+            }
+        })
+        .catch(() => {});
+}
+
+document.addEventListener('DOMContentLoaded', initNavUser);
+
 // Common output helper
 function showOutput(id, text) {
     const el = document.getElementById(id);

@@ -1,90 +1,115 @@
-# IntelliStudy — Advanced AI-Powered Learning Ecosystem 🧠🚀
+# IntelliStudy 2.0 — Production-Ready AI Learning Ecosystem 🧠🚀
 
-**IntelliStudy** is a state-of-the-art **Contextual Enrichment Framework (CEF)** designed for academic and professional document interaction. Built with **Java 21** and **Spring Boot 3.5**, it integrates **Graph-Augmented RAG (Retrieval-Augmented Generation)** to provide deep semantic insights, automated assessments, and linguistic bridging.
+**IntelliStudy** is a production-grade, AI-powered academic and professional learning platform built with **Java 21** and **Spring Boot 3.5**. It combines **Hybrid RAG (Qdrant Vector + MySQL Full-Text + Reciprocal Rank Fusion + GraphRAG)**, **Transactional Outbox ACID consistency**, and **Adaptive Learning Science** (Feynman Technique, SM-2 Spaced Repetition, Concept-Mastery Heat-Graphs) across two connected experiences: **Study Studio 2.0** and the **Classic Learning Hub**.
 
 ---
 
 ## ✨ Key Features
 
-*   **🧠 Intelligent PDF Chat (RAG):** Upload any document and ask questions; the AI finds the exact context using a hybrid of vector search and graph-based semantic traversal to provide precise, grounded answers.
-*   **📝 AI Quiz Generator:** Generate multiple-choice quizzes from a specific **topic**, **pasted text**, or an **uploaded PDF**. It includes an **Auto Grader** for instant performance evaluation and semantic feedback.
-*   **📄 Smart Summarization:** Transform long, dense walls of text or complex academic papers into crisp, clear bullet points and key insights in seconds.
-*   **🇧🇩 English-Bangla Bridge:** High-fidelity, natural-sounding translation for English text into Bangla while maintaining domain-specific terminology.
-*   **🔌 Model Context Protocol (MCP) Tools:** Seamlessly integrates specialized tools like the **Document Reader**, **Semantic Search**, and **Quiz Builder** for a unified AI experience.
-*   **📊 Knowledge Graph Visualization:** Ability to visualize semantic relationships and entity links within your documents as a knowledge graph.
-*   **💾 Conversation Memory:** Session-based memory (powered by MySQL) allows the AI to remember previous interactions for multi-turn follow-up questions.
+### 🌟 Study Studio 2.0 (`/studio.html`)
+* **📚 Multi-Document Workspaces:** Organize study materials into isolated workspaces supporting **PDF, `.txt`, and `.md`** files with SHA-256 deduplication, `%PDF-` signature validation, and async Java 21 Virtual-Thread indexing.
+* **💬 Multi-Turn SSE Streaming RAG Chatbot:** Real-time token-by-token streaming with persistent conversation memory (MySQL + Redis), Markdown rendering, and **clickable page-level citations** (`[File · Page X]`).
+* **🧠 Feynman Socratic Tutor ("Teach the AI"):** Explain any concept in your own words; the AI evaluates accuracy (`0–100%`) against your verified documents, surfaces knowledge gaps, asks probing Socratic follow-up questions in a multi-turn thread, and auto-creates flashcards.
+* **🔥 Live Concept-Mastery Heat-Graph:** Visualizes extracted Knowledge Graph concepts color-coded by your live mastery (`WEAK` / `LEARNING` / `MASTERED`) driven by Feynman sessions and flashcard reviews.
+* **⚡ Cross-Document Synthesis & Contradiction Detector:** Analyzes multiple documents in a workspace simultaneously to uncover shared themes, cross-links, and conflicting claims.
+* **🃏 SM-2 Spaced Repetition Flashcards:** Automatically generated from knowledge gaps and quiz mistakes, scheduled using the SuperMemo-2 algorithm (`Again / Good / Easy`).
+* **🎙️ Dual-Voice Micro-Podcast:** Generates engaging 2-minute Bangla/English study briefing scripts from your documents with built-in browser **Play / Stop Audio** (`speechSynthesis`).
+
+### 🎓 Classic Learning Hub (`/index.html`)
+* **🧠 Intelligent PDF Chat (RAG):** Upload any PDF document and ask questions; the AI retrieves exact context and provides grounded, accurate answers with multi-turn follow-up support.
+* **📝 AI Quiz Generator & Auto Grader:** Generate 5-question multiple-choice quizzes from a **topic**, **pasted text**, or an **uploaded PDF**, complete with instant scoring, history tracking, and cognitive mistake autopsy.
+* **📄 Smart Summarization:** Transform long, dense walls of text or complex academic papers into crisp bullet points, executive conclusions, and key takeaways in seconds.
+* **🇧🇩 English-Bangla Bridge:** High-fidelity, natural-sounding translation of English study material into fluent Bangla while preserving domain-specific terminology.
+* **🔌 MCP-Style Intent Routing:** `McpAgentLayer` classifies user intent (`RAG_ASK`, `SUMMARIZE`, `QUIZ`, `TRANSLATE`) and routes requests automatically to the right tool.
+* **📊 Knowledge Graph Visualization:** Interactive Cytoscape.js graph (`/graph.html`) visualizing entities, concepts, and semantic relationships persisted in MySQL.
+* **💾 Conversation Memory:** Session- and user-scoped memory powered by **MySQL + Redis** for seamless multi-turn follow-up questions.
 
 ---
 
 ## 🛠️ Technology Stack
 
-The technical architecture is mission-driven, prioritizing high-precision retrieval and secure scalability:
-
-| Technology | Implementation | Why this was chosen? |
+| Layer | Technology | Why this was chosen? |
 | :--- | :--- | :--- |
-| **Java 21** | Backend Core | Modern syntax, Pattern Matching, and Virtual Threads for high throughput. |
-| **Spring Boot 3.5** | Framework | Industry-standard for robust, maintainable micro-services. |
-| **Gemini 2.5 Flash** | Core LLM Engine | Superior speed-to-intelligence ratio and massive context window. |
-| **DuckDB** | Vector DB | Blazingly fast local analytical vector search (768d). |
-| **Redis** | Metadata Cache | Caches RAG contexts and session history to eliminate repetitive AI calls. |
-| **JGraphT** | Semantic Graph | Enables BFS-based context expansion to solve "lost-in-the-middle" problems. |
-| **MySQL** | Persistence | Stores session memory and hashed refresh identifiers. |
-| **JWT + Rotation** | Security | Ensures statelessness with high security via DB-backed token rotation. |
-| **Docker** | Orchestration | Guarantees "Works on My Machine" parity across all environments. |
+| **Core** | **Java 21 + Spring Boot 3.5.11** | Virtual Threads, Records, Pattern Matching, AOP, Bean Validation |
+| **Core LLM & Embeddings** | **Gemini 2.5 Flash + `gemini-embedding-001`** | Fast reasoning + high-precision semantic embeddings via `LlmGateway` |
+| **Relational DB (ACID)** | **MySQL 8 + Flyway (`V1`–`V5`)** | Strict ACID persistence, versioned migrations (`ddl-auto=validate`), `FULLTEXT` search |
+| **Vector DB** | **Qdrant (REST API)** | HNSW Cosine Vector Search with `workspace_id` metadata filtering |
+| **Graph Engine** | **JGraphT + `MySqlGraphStore`** | Multi-word BFS context expansion with lazy auto-load across restarts |
+| **Cache & Rate Limit** | **Redis + `@RateLimited` AOP** | Conversation cache, PDF cache, and per-user rate limiting |
+| **Security** | **Spring Security + OAuth2 + JWT** | Google OAuth2, Gmail SMTP verification, SHA-256 Refresh Token Rotation + Reuse Detection |
+| **Frontend** | **HTML5, CSS3, Vue 3 (CDN), Marked.js** | Unified Warm Cream theme (`css/global.css`) across Studio 2.0 & Classic Hub |
+| **CI/CD & Observability** | **Docker Compose, Actuator/Micrometer, GitHub Actions** | Automated unit/MockMvc tests, LLM latency/call metrics, reproducible containers |
 
 ---
 
-## 🏗️ Engineering Architecture
+## 🏗️ Engineering Architecture & Design Patterns
 
-IntelliStudy implements a **Clean Layered Architecture** powered by the proprietary **CEF** engine:
+IntelliStudy follows a **Clean Modular Architecture** built on **SOLID** principles and battle-tested patterns:
 
-### 1. MCP Routing Layer
-The `McpAgentLayer` acts as the "Brain" of the system. It uses **Intent Classification** via Gemini 2.5 Flash to route queries to specialized tools like `RAG_ASK`, `SUMMARIZE`, or `QUIZ` based on user input.
-
-### 2. Hybrid RAG Pipeline (Graph + Vector)
-IntelliStudy uses a multi-layered retrieval strategy:
-*   **Vector Search:** Text is split into chunks (1000 chars, 200 overlap) and embedded via `text-embedding-004` into DuckDB.
-*   **GraphRAG:** Maps semantic relationships between entities using JGraphT.
-*   **Graph-Boosted Scoring:** During retrieval, if a chunk contains a neighbor node (BFS Depth=2) of the query concept, it receives a **+0.15 score boost**.
-
-$$FinalScore = VectorRankScore + \sum(GraphMatchBoost)$$
+1. **Transactional Outbox Pattern (ACID + Vector Consistency):**
+   Document metadata, page-indexed chunks, and `outbox_events` (`AggregateType`, `EventType`) are committed atomically in MySQL. `OutboxIndexingWorker` asynchronously embeds chunks into Qdrant and extracts batched Knowledge Graphs into MySQL.
+2. **Hybrid RAG Pipeline (Qdrant + MySQL Full-Text + RRF + GraphRAG):**
+   `HybridWorkspaceRetriever` combines semantic vector hits from Qdrant and keyword hits from MySQL `FULLTEXT` using **Reciprocal Rank Fusion (RRF)**, boosted by JGraphT BFS neighbors (`Depth = 2`), with automatic overview fallback for broad questions:
+   $$FinalScore(c) = \sum_{r \in \{vector, fts\}} \frac{1}{60 + rank_r(c)} + GraphBoost(c)$$
+3. **Strategy & Factory Pattern:**
+   `DocumentParser` (`DocumentParserServiceImpl` with `%PDF-` magic-byte check, `PlainTextDocumentParser` for `.txt`/`.md`) orchestrated via `DocumentParserFactory`.
+4. **Decorator Pattern:**
+   `MeteredLlmGateway` (`@Primary`) wraps `GeminiLlmGateway` to record `intellistudy.llm.calls` and `intellistudy.llm.latency` metrics via Micrometer.
+5. **DRY & Security Hardening:**
+   `@Valid` Java `record` DTOs, `GlobalExceptionHandler`, `SecurityUtils`, `CryptoUtils`, `JsonCleaner`, `UserScopedHistoryRepository`, and SHA-256 Refresh Token Rotation with family revocation on token reuse.
 
 ---
 
-## 🚀 Deployment Guide (Dockerized)
+## 🚀 Deployment Guide (Docker Compose)
 
-1.  **Clone the repository:**
-    ```bash
-    git clone https://github.com/naim79992/IntelliStudy.git
-    cd IntelliStudy
-    ```
-2.  **Configure environment:** Create a `.env` file and add your `GEMINI_API_KEY`.
-3.  **Run the stack:**
-    ```bash
-    docker-compose up --build -d
-    ```
-4.  **Access the dashboard:** Open your browser and go to `http://localhost:8080`.
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/naim79992/IntelliStudy.git
+   cd IntelliStudy
+   ```
+2. **Configure environment:** Create a `.env` file in the project root:
+   ```env
+   DB_PASSWORD=your_mysql_password
+   GEMINI_API_KEY=your_gemini_api_key
+   GOOGLE_CLIENT_ID=your_google_oauth_client_id
+   GOOGLE_CLIENT_SECRET=your_google_oauth_client_secret
+   SMTP_USERNAME=your_gmail_address
+   SMTP_PASSWORD=your_16_char_app_password
+   SMTP_FROM=your_gmail_address
+   ```
+3. **Run the full stack (App + MySQL 8 + Qdrant + Redis):**
+   ```bash
+   docker-compose up --build -d
+   ```
+4. **Access IntelliStudy:**
+   * **Login / Sign Up:** `http://localhost:8090/login.html`
+   * **Study Studio 2.0:** `http://localhost:8090/studio.html`
+   * **Classic Hub:** `http://localhost:8090/index.html`
+
+---
+
+## 🧪 Automated Testing & CI
+
+Run unit and MockMvc controller tests locally:
+```bash
+./mvnw test -Dtest="!IntelliStudyApplicationTests"
+```
+GitHub Actions (`.github/workflows/ci.yml`) automatically runs the test suite and packages the application on every push and pull request.
 
 ---
 
 ## 🖼️ UI Gallery
 
-The system features a modern, intuitive interface for all study tools:
-*   **Secure Authentication:** Google OAuth2 and email-based login.
-*   **Centralized Hub:** A home for all 5+ AI tools and real-time MCP tool status.
-*   **Contextual Chat:** A robust PDF interaction interface with "Librarian Agent" activation.
-*   **Dynamic Assessment:** Interactive quiz interface with color-coded grading and performance summaries.
-
 <img width="1280" height="1280" alt="image" src="https://github.com/user-attachments/assets/d37cd2b6-3012-41ae-8db0-04efc760099f" />
-<img width="1911" height="887" alt="03 Home" src="https://github.com/user-attachments/assets/c266cac5-d926-405c-81d5-d9a50ca28648" />
+<img width="1911" height="887" alt="03 Home" src="https://github.com/user-attachments/assets/c266cac5-d926-405c-81d5-a6b6b2025793" />
 <img width="1906" height="892" alt="3 2 Home" src="https://github.com/user-attachments/assets/268406b2-d025-4d9a-84a9-b7909a17236c" />
 <img width="1911" height="821" alt="3 3 Home" src="https://github.com/user-attachments/assets/75551229-ccaa-46a8-aae7-7f5a4f4429f4" />
 <img width="1917" height="675" alt="3 4 Home" src="https://github.com/user-attachments/assets/3c68972b-bc69-4bd1-af64-2b0618e9c0cc" />
-<img width="971" height="672" alt="3 5 Home(askQS)" src="https://github.com/user-attachments/assets/a2b73120-d21c-47d9-9ffc-322520285793" />
+<img width="971" height="672" alt="3 5 Home(askQS)" src="https://github.com/user-attachments/assets/a2b7312b-d928-4d79-9ffc-322520285793" />
 <img width="1917" height="825" alt="4  pdfChat" src="https://github.com/user-attachments/assets/d9f6922f-5a63-4e6c-8a1b-a6dfa60e4df7" />
 <img width="1917" height="882" alt="4 2 pdfChat" src="https://github.com/user-attachments/assets/d0956b78-00b6-4a7f-9601-8a6fa7fadde4" />
-<img width="1102" height="847" alt="4 3 pdf chat agent on" src="https://github.com/user-attachments/assets/d0e4a608-a54e-4037-9006-c02676c2a8ca" />
-<img width="1132" height="727" alt="4 4 pdfChat" src="https://github.com/user-attachments/assets/9fe515d0-86b5-4547-b3de-0fcffe15b800" />
+<img width="1102" height="847" alt="4 3 pdf chat agent on" src="https://github.com/user-attachments/assets/d0e4a608-a54e-4037-9006-c02987c2a8ca" />
+<img width="1132" height="727" alt="4 4 pdfChat" src="https://github.com/user-attachments/assets/9fe515d0-86b5-4f47-b3de-0fcffe15b800" />
 <img width="1122" height="807" alt="4 5 pdfchat(summarizepdf)" src="https://github.com/user-attachments/assets/3b133bf0-ba57-4c5a-ac9a-65e47b648ef4" />
 <img width="1437" height="576" alt="4 5 dfchat knowledge graph" src="https://github.com/user-attachments/assets/0638de8c-1e15-4429-a02c-c4ee563397bb" />
 <img width="1906" height="900" alt="5  Summarize" src="https://github.com/user-attachments/assets/70d9405a-1384-4d9d-a8cb-b22e2d29cdee" />
@@ -99,8 +124,6 @@ The system features a modern, intuitive interface for all study tools:
 <img width="952" height="777" alt="7 3 2 QuizFromText" src="https://github.com/user-attachments/assets/e451aeed-2aa1-40d8-99b1-184183be044d" />
 <img width="912" height="712" alt="7 3 3 Quizfrompdf" src="https://github.com/user-attachments/assets/7ffe7582-732c-4fd0-b79b-a029878c2814" />
 
-
-
 ---
-*Architected for Intelligence. Built for Learning.* 🎓
+*Architected for Intelligence. Built for Learning.* 🎓  
 **Developed by Naim.**
